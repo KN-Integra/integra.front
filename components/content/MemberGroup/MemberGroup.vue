@@ -39,7 +39,12 @@
           >
           <span class="tile__text">
             <span class="tile__name">{{ p.name }}</span>
-            <span class="tile__badge">★ Koordynator · {{ p.coordinator }}</span>
+            <span class="tile__coordlabel">★ Koordynator</span>
+            <span class="tile__chips">
+              <span v-for="c in coordList(p)" :key="c" class="tile__badge">{{
+                c
+              }}</span>
+            </span>
           </span>
         </button>
       </li>
@@ -100,6 +105,11 @@ const { open } = useMemberModal();
 const list = computed(() =>
   (people.value || []).filter((p) => inGroup(p, props.group)),
 );
+const coordList = (p) =>
+  String(p.coordinator || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
 const coords = computed(() => list.value.filter((p) => p.coordinator));
 const rest = computed(() => list.value.filter((p) => !p.coordinator));
 const initials = (n) =>
@@ -126,7 +136,8 @@ const show = (p) =>
       : LABEL[props.group],
     ...p,
     role:
-      p.role || (p.coordinator ? `Koordynator projektu ${p.coordinator}` : ""),
+      p.role ||
+      (p.coordinator ? `Koordynator: ${coordList(p).join(", ")}` : ""),
   });
 </script>
 
@@ -267,6 +278,11 @@ const show = (p) =>
 .tile--coord .tile__name {
   font-size: 1.1rem;
   font-weight: 700;
+  line-height: 1.25;
+}
+.tile--coord {
+  align-items: center;
+  text-align: left;
 }
 .tile--coord .tile__thumb {
   width: 48px;
@@ -281,15 +297,32 @@ const show = (p) =>
   font-weight: 800;
   font-size: 1rem;
 }
+.tile__coordlabel {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #a16207;
+}
+:global(.dark) .tile__coordlabel {
+  color: #f5b301;
+}
+.tile__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.1rem;
+}
 .tile__badge {
-  align-self: flex-start;
   padding: 0.1rem 0.55rem;
   border-radius: 999px;
   background: #f5b301;
   color: #111827;
   font-size: 0.7rem;
   font-weight: 700;
+  line-height: 1.5;
   letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 /* --- zwykli członkowie: szmaragdowy akcent (pasek z lewej, lekki odcień, zielony hover) --- */

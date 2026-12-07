@@ -16,7 +16,9 @@
         <NuxtLink to="/blog/projects/current" class="ah__btn ah__btn--main"
           >Zobacz nasze roboty</NuxtLink
         >
-        <a href="#dolacz" class="ah__btn ah__btn--ghost">Jak dołączyć ↓</a>
+        <NuxtLink to="/blog/contact#dolacz" class="ah__btn ah__btn--ghost"
+          >Dołącz do nas →</NuxtLink
+        >
       </div>
     </div>
 
