@@ -9,130 +9,137 @@
     >
       <span class="stat__num">{{ shown[k] ?? 0 }}</span>
       <span class="stat__label">{{ DEFS[k].label }}</span>
+      <span v-if="links" class="stat__go"
+        >Zobacz <span aria-hidden="true">→</span></span
+      >
     </component>
   </section>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, resolveComponent } from 'vue'
+import {
+  ref,
+  computed,
+  watch,
+  onMounted,
+  onBeforeUnmount,
+  resolveComponent,
+} from "vue";
+import { loadPeople, inGroup } from "~/composables/useMembers";
 
 const props = defineProps({
   // które liczniki pokazać, po przecinku: members, honorary, board, current, finished, projects
-  items: { type: String, default: 'members,current,finished,honorary' },
+  items: { type: String, default: "members,current,finished,honorary" },
   // czy kafelki mają być linkami do odpowiednich stron
   links: { type: Boolean, default: false },
-})
+});
 
-const NuxtLink = resolveComponent('NuxtLink')
+const NuxtLink = resolveComponent("NuxtLink");
 
-const MEMBERS_PAGE = '/blog/members'
-const PROJECTS = '/blog/projects'
+const MEMBERS_PAGE = "/blog/members";
+const PROJECTS = "/blog/projects";
 
 const DEFS = {
-  members:  { label: 'Członkowie',            to: MEMBERS_PAGE },
-  honorary: { label: 'Członkowie honorowi',   to: MEMBERS_PAGE },
-  board:    { label: 'Zarząd',                to: MEMBERS_PAGE },
-  current:  { label: 'Rozwijane projekty',    to: `${PROJECTS}/current` },
-  finished: { label: 'Zrealizowane projekty', to: `${PROJECTS}/finished` },
-  projects: { label: 'Projekty',              to: PROJECTS },
-}
+  members: { label: "Członkowie", to: MEMBERS_PAGE },
+  honorary: { label: "Członkowie honorowi", to: MEMBERS_PAGE },
+  board: { label: "Zarząd", to: MEMBERS_PAGE },
+  current: { label: "Rozwijane projekty", to: `${PROJECTS}/current` },
+  finished: { label: "Zrealizowane projekty", to: `${PROJECTS}/finished` },
+  projects: { label: "Projekty", to: PROJECTS },
+};
 
 const keys = computed(() =>
-  props.items.split(',').map(k => k.trim()).filter(k => DEFS[k])
-)
-
-// --- czytanie list z treści members.md ---
-const tagOf = n => (Array.isArray(n) ? n[0] : n?.tag)
-const propsOf = n => (Array.isArray(n) ? n[1] : n?.props) || {}
-const childrenOf = n => (Array.isArray(n) ? n.slice(2) : n?.children) || []
-
-function find(nodes, pred) {
-  for (const n of nodes) {
-    if (typeof n !== 'object' || !n) continue
-    if (pred(n)) return n
-    const found = find(childrenOf(n), pred)
-    if (found) return found
-  }
-  return null
-}
-function count(nodes, pred) {
-  let c = 0
-  for (const n of nodes) {
-    if (typeof n !== 'object' || !n) continue
-    if (pred(n)) c++
-    c += count(childrenOf(n), pred)
-  }
-  return c
-}
-function countInList(nodes, id) {
-  const list = find(nodes, n => propsOf(n).id === id)
-  if (!list) return 0
-  const isItem = n => ['li', 'boardmember'].includes(String(tagOf(n)).toLowerCase().replace(/-/g, ''))
-  return count(childrenOf(list), isItem)
-}
+  props.items
+    .split(",")
+    .map((k) => k.trim())
+    .filter((k) => DEFS[k]),
+);
 
 // --- liczenie projektów (folder albo plik = jeden projekt) ---
+// Nuxt Content v2: queryContent zamiast queryCollection, ścieżka w polu _path.
 async function countProjects(folder) {
-  const base = `${PROJECTS}/${folder}`
-  const docs = await queryCollection('content')
-    .where('path', 'LIKE', `${base}/%`)
-    .select('path')
-    .all()
-  const names = docs.map(d => d.path.slice(base.length + 1).split('/')[0])
-  return new Set(names.filter(Boolean)).size
+  const base = `${PROJECTS}/${folder}`;
+  const docs = await queryContent(base).only(["_path"]).find();
+  const names = docs
+    .map((d) => d._path)
+    .filter((p) => p.startsWith(base + "/")) // pomija index.md samego folderu
+    .map((p) => p.slice(base.length + 1).split("/")[0]);
+  return new Set(names.filter(Boolean)).size;
 }
 
-const { data } = await useAsyncData('kn-stats', async () => {
-  const [page, current, finished] = await Promise.all([
-    queryCollection('content').path(MEMBERS_PAGE).first(),
-    countProjects('current'),
-    countProjects('finished'),
-  ])
-  const nodes = page?.body?.value ?? page?.body?.children ?? []
+const { data, error } = await useAsyncData("kn-stats-people", async () => {
+  // członków liczymy z content/blog/_people.yml — tego samego pliku, z którego jest strona członków
+  const [people, current, finished] = await Promise.all([
+    loadPeople(),
+    countProjects("current"),
+    countProjects("finished"),
+  ]);
+  const n = (g) => people.filter((p) => inGroup(p, g)).length;
   return {
-    members: countInList(nodes, 'czlonkowie'),
-    honorary: countInList(nodes, 'honorowi'),
-    board: countInList(nodes, 'zarzad'),
+    members: n("czlonkowie"),
+    honorary: n("honorowi"),
+    board: n("zarzad"),
     current,
     finished,
     projects: current + finished,
-  }
-})
+  };
+});
 
-// --- animacja przy przewinięciu ---
-const root = ref(null)
-const visible = ref(false)
-const shown = ref({})
-let observer
-
-function countUp() {
-  const totals = Object.fromEntries(keys.value.map(k => [k, data.value?.[k] ?? 0]))
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    shown.value = totals
-    return
-  }
-  const duration = 1400
-  const start = performance.now()
-  const step = now => {
-    const t = Math.min((now - start) / duration, 1)
-    const eased = 1 - Math.pow(1 - t, 3)
-    shown.value = Object.fromEntries(keys.value.map(k => [k, Math.round(totals[k] * eased)]))
-    if (t < 1) requestAnimationFrame(step)
-  }
-  requestAnimationFrame(step)
+if (error.value && import.meta.dev) {
+  console.error("[MemberStats] Błąd zapytania do Nuxt Content:", error.value);
 }
 
+// --- animacja przy przewinięciu ---
+const root = ref(null);
+const visible = ref(false);
+const shown = ref({});
+let observer;
+
+function countUp() {
+  const totals = Object.fromEntries(
+    keys.value.map((k) => [k, data.value?.[k] ?? 0]),
+  );
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    shown.value = totals;
+    return;
+  }
+  const duration = 1400;
+  const start = performance.now();
+  const step = (now) => {
+    const t = Math.min((now - start) / duration, 1);
+    const eased = 1 - Math.pow(1 - t, 3);
+    shown.value = Object.fromEntries(
+      keys.value.map((k) => [k, Math.round(totals[k] * eased)]),
+    );
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// gdyby dane doszły dopiero po pokazaniu sekcji, odpal licznik jeszcze raz
+watch(data, () => {
+  if (visible.value) countUp();
+});
+
 onMounted(() => {
-  observer = new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting) {
-      visible.value = true
-      countUp()
-      observer.disconnect()
-    }
-  }, { threshold: 0.4 })
-  observer.observe(root.value)
-})
-onBeforeUnmount(() => observer?.disconnect())
+  if (!("IntersectionObserver" in window)) {
+    visible.value = true;
+    countUp();
+    return;
+  }
+  observer = new IntersectionObserver(
+    ([entry]) => {
+      if (entry.isIntersecting) {
+        visible.value = true;
+        countUp();
+        observer.disconnect();
+      }
+    },
+    { threshold: 0.2 },
+  );
+  observer.observe(root.value);
+});
+onBeforeUnmount(() => observer?.disconnect());
 </script>
 
 <style scoped>
@@ -143,9 +150,14 @@ onBeforeUnmount(() => observer?.disconnect())
   margin: 2rem 0 3rem;
   opacity: 0;
   transform: translateY(24px);
-  transition: opacity 0.6s ease, transform 0.6s ease;
+  transition:
+    opacity 0.6s ease,
+    transform 0.6s ease;
 }
-.stats.visible { opacity: 1; transform: none; }
+.stats.visible {
+  opacity: 1;
+  transform: none;
+}
 .stat {
   display: block;
   text-align: center;
@@ -154,11 +166,35 @@ onBeforeUnmount(() => observer?.disconnect())
   background: rgba(127, 127, 127, 0.08);
   color: inherit;
   text-decoration: none;
-  transition: background 0.2s ease, transform 0.2s ease;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+a.stat {
+  border: 1px solid rgba(127, 127, 127, 0.18);
+  cursor: pointer;
 }
 a.stat:hover {
   background: rgba(127, 127, 127, 0.16);
+  border-color: #f5b301;
   transform: translateY(-3px);
+}
+.stat__go {
+  display: inline-block;
+  margin-top: 0.9rem;
+  padding: 0.25rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #a16207; /* ciemniejsze złoto: czytelne na białym */
+  border: 1px solid rgba(245, 179, 1, 0.5);
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+a.stat:hover .stat__go {
+  background: #f5b301;
+  color: #111827;
 }
 .stat__num {
   display: block;
@@ -174,5 +210,13 @@ a.stat:hover {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   opacity: 0.7;
+}
+
+/* w ciemnym motywie jaśniejsze złoto */
+:global(.dark) .stat__go {
+  color: #f5b301;
+}
+:global(.dark) a.stat:hover .stat__go {
+  color: #111827;
 }
 </style>

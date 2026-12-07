@@ -1,23 +1,14 @@
-<script lang="ts">
-export default {
-  name: 'ThemeSwitcher',
-  mounted() {
-    const colorMode = localStorage.getItem('color-mode')
+<script setup lang="ts">
+const colorMode = useColorMode();
 
-    if (colorMode === 'dark' || colorMode === 'light') {
-      this.$colorMode.preference = colorMode
-      return
-    }
+// faktycznie wyświetlany motyw (przy "system" to motyw systemu)
+const isDark = computed(() => colorMode.value === "dark");
 
-    localStorage.setItem('color-mode', 'dark')
-  },
-  methods: {
-    toggleTheme(): void {
-      this.$colorMode.preference = this.$colorMode.preference === 'dark' ? 'light' : 'dark'
-
-      localStorage.setItem('color-mode', this.$colorMode.preference)
-    }
-  }
+/**
+ * Przełącza na przeciwny motyw niż aktualnie widoczny.
+ */
+function toggleTheme(): void {
+  colorMode.preference = isDark.value ? "light" : "dark";
 }
 </script>
 
@@ -27,7 +18,8 @@ export default {
     class="inline-flex relative gap-x-3 px-1 py-1 border-solid border-2 rounded-3xl border-black dark:border-white"
     title="Zmień motyw"
     aria-label="Zmień motyw"
-    @click="toggleTheme()"
+    :aria-pressed="isDark"
+    @click="toggleTheme"
   >
     <lazy-client-only>
       <fa-icon icon="fa-solid fa-moon" class="h-4 w-4" />

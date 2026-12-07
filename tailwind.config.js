@@ -14,7 +14,7 @@ module.exports = {
     "./nuxt.config.{js,ts}",
     "./app.vue",
   ],
-  darkMode: ["class", '[class="dark-mode"]'],
+  darkMode: ["class", ".dark-mode"],
   theme: {
     extend: {},
     fontFamily: {

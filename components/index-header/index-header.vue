@@ -1,47 +1,67 @@
-<script lang="ts">
-import IndexNavigation from '@/components/index-navigation/index-navigation.vue'
-
+<!-- Hero strony głównej. Nawigacja jest teraz w site-header (layouts/default.vue), więc tu jej nie ma. -->
+<script setup lang="ts">
 // @ts-expect-error
-import style from './index-header.module.css'
+import style from "./index-header.module.css";
 
-export default {
-  name: 'IndexHeader',
-  components: {
-    IndexNavigation
-  },
-  computed: {
-    classes() {
-      return style
-    }
-  }
-}
+const classes = style;
 </script>
 
 <template>
   <header :class="classes['index-header']">
-    <div class="container mx-auto w-full h-full flex flex-col items-center gap-8">
-      <index-navigation />
+    <div
+      class="container mx-auto w-full px-4 flex flex-col items-center text-center gap-6"
+    >
+      <span
+        class="text-xs md:text-sm font-semibold tracking-[0.35rem] uppercase opacity-80"
+      >
+        Koło Naukowe AGH
+      </span>
 
-      <hr class="w-full h-px border-0 bg-zinc-200 dark:bg-zinc-600 hidden sm:block" />
+      <h1
+        class="m-0 text-5xl md:text-7xl lg:text-8xl font-extrabold tracking-tight leading-none"
+      >
+        Integra
+      </h1>
 
-      <div class="tracking-[0.25rem] text-center md:text-2xl lg:w-5/6 hidden sm:block">
-        Koło Integra gromadzi ludzi z pasją, którzy poprzez realizację projektów rozwijają swoje zainteresowania.
-        Integra to jest to!
-      </div>
+      <p class="m-0 max-w-2xl text-lg md:text-2xl leading-relaxed opacity-90">
+        Gromadzimy ludzi z pasją, którzy budując roboty rozwijają swoje
+        zainteresowania. Integra to jest to!
+      </p>
 
-      <hr class="w-full h-px border-0 bg-zinc-200 dark:bg-zinc-600 hidden sm:block" />
-
-      <div class="text-center capitalize flex flex-col items-center gap-6 tracking-[0.25rem]">
-        <span class="md:text-4xl">KOŁO NAUKOWE INTEGRA</span>
+      <div class="flex flex-wrap justify-center gap-3 mt-2">
+        <nuxt-link
+          to="/blog/projects"
+          class="py-3 px-7 rounded-full font-semibold bg-orange-500 text-black hover:bg-orange-400 transition"
+        >
+          Zobacz nasze projekty
+        </nuxt-link>
         <nuxt-link
           to="https://www.facebook.com/knintegra"
           target="_blank"
           rel="noopener noreferrer"
-          class="py-4 px-8 text-sm font-light focus:outline-none border text-orange-600 border-orange-600 hover:bg-orange-600 hover:text-black focus:ring-4 dark:text-orange-400 dark:border-orange-400 dark:hover:bg-orange-400 dark:hover:text-white"
+          class="py-3 px-7 rounded-full font-semibold border border-current hover:bg-white/10 transition"
         >
-          POLUB NAS NA FACEBOOKU
+          Polub nas na Facebooku ↗
         </nuxt-link>
       </div>
     </div>
+
+    <!-- strzałka zachęcająca do przewinięcia -->
+    <a href="#start" :class="classes['scroll-hint']" aria-label="Przewiń w dół">
+      <svg
+        viewBox="0 0 24 24"
+        width="28"
+        height="28"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </a>
   </header>
+  <div id="start" />
 </template>
