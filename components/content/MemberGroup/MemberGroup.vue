@@ -4,6 +4,8 @@
     :member-group{group="czlonkowie"}   -> członkowie
     :member-group{group="honorowi"}     -> członkowie honorowi
   Kliknięcie osoby otwiera okno z profilem.
+  Pod nazwiskiem są projekty osoby (pole projects w _people.yml); klik w projekt
+  prowadzi na jego stronę. Powiązanie po identyfikatorze, patrz useProjects.js.
 -->
 <template>
   <!-- zarząd: duże zdjęcia -->
@@ -23,7 +25,8 @@
     <!-- koordynatorzy: osobny rząd równych, złotych kafelków -->
     <ul v-if="coords.length" class="tiles tiles--coord">
       <li v-for="p in coords" :key="p.name">
-        <button type="button" class="tile tile--coord" @click="show(p)">
+        <!-- kafelek to div, bo w środku są linki do projektów (link nie może być w przycisku) -->
+        <div class="tile tile--coord" @click="show(p)">
           <img
             v-if="p.photo"
             :src="p.photo"
@@ -38,15 +41,28 @@
             >{{ initials(p.name) }}</span
           >
           <span class="tile__text">
-            <span class="tile__name">{{ p.name }}</span>
+            <button
+              type="button"
+              class="tile__open tile__name"
+              @click.stop="show(p)"
+            >
+              {{ p.name }}
+            </button>
             <span class="tile__coordlabel">★ Koordynator</span>
             <span class="tile__chips">
-              <span v-for="c in coordList(p)" :key="c" class="tile__badge">{{
-                c
-              }}</span>
+              <template v-for="c in coordProjects(p)" :key="c.key">
+                <NuxtLink
+                  v-if="c.to"
+                  :to="c.to"
+                  class="tile__badge tile__badge--link"
+                  @click.stop
+                  >{{ c.label }}</NuxtLink
+                >
+                <span v-else class="tile__badge">{{ c.label }}</span>
+              </template>
             </span>
           </span>
-        </button>
+        </div>
       </li>
     </ul>
 
@@ -59,8 +75,7 @@
       }"
     >
       <li v-for="p in rest" :key="p.name">
-        <button
-          type="button"
+        <div
           class="tile"
           :class="{ 'tile--info': hasInfo(p) }"
           @click="show(p)"
@@ -76,9 +91,28 @@
             <span v-if="group === 'honorowi'" class="tile__honor"
               ><i class="tile__gem" aria-hidden="true" />Członek honorowy</span
             >
-            <span class="tile__name">{{ p.name }}</span>
+            <button
+              type="button"
+              class="tile__open tile__name"
+              @click.stop="show(p)"
+            >
+              {{ p.name }}
+            </button>
+            <!-- projekty osoby: aktualna nazwa, klik prowadzi na stronę projektu -->
+            <span v-if="projectsOf(p).length" class="tile__projects">
+              <template v-for="pr in projectsOf(p)" :key="pr.key">
+                <NuxtLink
+                  v-if="pr.to"
+                  :to="pr.to"
+                  class="tile__proj tile__proj--link"
+                  @click.stop
+                  >{{ pr.label }}</NuxtLink
+                >
+                <span v-else class="tile__proj">{{ pr.label }}</span>
+              </template>
+            </span>
           </span>
-        </button>
+        </div>
       </li>
     </ul>
   </div>
@@ -88,6 +122,7 @@
 import { computed } from "vue";
 import BoardMember from "~/components/content/BoardMember/BoardMember.vue";
 import { usePeople, useMemberModal, inGroup } from "~/composables/useMembers";
+import { useProjectIndex } from "~/composables/useProjects";
 
 const props = defineProps({
   group: { type: String, required: true }, // zarzad | czlonkowie | honorowi
@@ -101,6 +136,7 @@ const LABEL = {
 
 const { people } = usePeople();
 const { open } = useMemberModal();
+const { resolveProject } = useProjectIndex();
 
 const list = computed(() =>
   (people.value || []).filter((p) => inGroup(p, props.group)),
@@ -110,6 +146,19 @@ const coordList = (p) =>
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
+const asList = (v) =>
+  (Array.isArray(v) ? v : String(v || "").split(","))
+    .map((x) => String(x).trim())
+    .filter(Boolean);
+// ten sam projekt wpisany dwa razy (np. "Zebulon" i "zebulon") pokazujemy raz
+const resolveAll = (refs) => {
+  const seen = new Set();
+  return refs
+    .map(resolveProject)
+    .filter((x) => !seen.has(x.key) && seen.add(x.key));
+};
+const coordProjects = (p) => resolveAll(coordList(p));
+const projectsOf = (p) => resolveAll(asList(p.projects));
 const coords = computed(() => list.value.filter((p) => p.coordinator));
 const rest = computed(() => list.value.filter((p) => !p.coordinator));
 const initials = (n) =>
@@ -137,7 +186,11 @@ const show = (p) =>
     ...p,
     role:
       p.role ||
-      (p.coordinator ? `Koordynator: ${coordList(p).join(", ")}` : ""),
+      (p.coordinator
+        ? `Koordynator: ${coordProjects(p)
+            .map((c) => c.label)
+            .join(", ")}`
+        : ""),
   });
 </script>
 
@@ -212,7 +265,7 @@ const show = (p) =>
   pointer-events: none;
 }
 .tile:hover,
-.tile:focus-visible {
+.tile:focus-within {
   border-color: #f5b301;
   background-color: rgba(245, 179, 1, 0.06);
   box-shadow: 0 6px 20px rgba(245, 179, 1, 0.2);
@@ -253,6 +306,82 @@ const show = (p) =>
 }
 .tile__name {
   font-weight: 500;
+}
+/* imię i nazwisko to przycisk otwierający okno (dla klawiatury); wygląda jak zwykły tekst */
+.tile__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tile__open:focus-visible {
+  outline: 2px solid #f5b301;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.tile__name.tile__open {
+  font-weight: 500;
+}
+.tile--coord .tile__name.tile__open {
+  font-weight: 700;
+}
+.tiles--honor .tile__name.tile__open {
+  font-weight: 600;
+}
+
+/* projekty osoby pod nazwiskiem */
+.tile__projects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.15rem;
+}
+.tile__proj {
+  position: relative;
+  z-index: 1;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+.tile__proj--link {
+  color: inherit !important;
+  text-decoration: none !important;
+  opacity: 1;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+.tile__proj--link:hover,
+.tile__proj--link:focus-visible {
+  background: #f5b301;
+  border-color: #f5b301;
+  color: #111827 !important;
+  outline: none;
+}
+.tiles--member .tile__proj--link:hover,
+.tiles--member .tile__proj--link:focus-visible {
+  background: #10b981;
+  border-color: #10b981;
+  color: #fff !important;
+}
+.tiles--honor .tile__proj {
+  color: #e4e4e7 !important;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+.tiles--honor .tile__proj--link:hover,
+.tiles--honor .tile__proj--link:focus-visible {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #fff !important;
 }
 
 /* --- koordynatorzy: osobny rząd, wszystkie kafelki tej samej wielkości --- */
@@ -314,6 +443,8 @@ const show = (p) =>
   margin-top: 0.1rem;
 }
 .tile__badge {
+  position: relative;
+  z-index: 1;
   padding: 0.1rem 0.55rem;
   border-radius: 999px;
   background: #f5b301;
@@ -323,6 +454,19 @@ const show = (p) =>
   line-height: 1.5;
   letter-spacing: 0.02em;
   white-space: nowrap;
+}
+.tile__badge--link {
+  text-decoration: none !important;
+  color: #111827 !important;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.tile__badge--link:hover,
+.tile__badge--link:focus-visible {
+  background: #fde68a;
+  box-shadow: 0 0 0 2px #d48806;
+  outline: none;
 }
 
 /* --- zwykli członkowie: szmaragdowy akcent (pasek z lewej, lekki odcień, zielony hover) --- */
@@ -340,7 +484,7 @@ const show = (p) =>
   );
 }
 .tiles--member .tile:hover,
-.tiles--member .tile:focus-visible {
+.tiles--member .tile:focus-within {
   border-color: #10b981;
   background-color: rgba(16, 185, 129, 0.08);
   box-shadow:
@@ -380,7 +524,7 @@ const show = (p) =>
   );
 }
 .tiles--honor .tile:hover,
-.tiles--honor .tile:focus-visible {
+.tiles--honor .tile:focus-within {
   border-color: rgba(251, 113, 133, 0.5);
   background: linear-gradient(160deg, #2f2f33 0%, #1c1c20 100%);
   box-shadow:

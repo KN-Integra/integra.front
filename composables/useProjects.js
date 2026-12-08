@@ -1,6 +1,6 @@
 // Wspólna logika projektów dla ProjectsShowcase (strona główna) i ProjectList (strona projektów).
 // Nuxt Content v2. Każdy folder w /blog/projects/<current|finished>/ to jeden projekt.
-import { reactive } from "vue";
+import { reactive, computed } from "vue";
 
 // Pliki z folderu treści są wystawione pod /media (nitro.publicAssets w nuxt.config.ts),
 // np. content/content/blog/projects/current/zebulon/main.jpg -> /media/blog/projects/current/zebulon/main.jpg
@@ -90,6 +90,11 @@ function teamOf(doc) {
   return { coordinator, members };
 }
 
+const asArray = (v) =>
+  (Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : [])
+    .map((x) => String(x).trim())
+    .filter(Boolean);
+
 const nice = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ");
 
 export async function fetchProjects(folder) {
@@ -127,6 +132,11 @@ export async function fetchProjects(folder) {
       );
       return {
         name,
+        // stały identyfikator projektu: pole id w nagłówku, a bez niego nazwa folderu
+        id: String(main.id || name),
+        // stare nazwy, stare foldery i skróty, pod którymi projekt dalej ma się znajdować
+        aliases: asArray(main.aliases),
+        folder,
         path: main._path,
         title: main.title || nice(name),
         description:
@@ -161,4 +171,93 @@ export function useImageFallback(listRef) {
     });
   };
   return { imgSrc, nextImg, checkBroken };
+}
+
+// ---------------------------------------------------------------------------
+// Powiązanie osób z projektami (lista członków, okno profilu).
+//
+// W _people.yml osoba ma np. projects: ["zebulon", "argos"]. Każdy wpis to
+// identyfikator projektu albo jego nazwa. Projekt znajdziemy po:
+//   - polu id w nagłówku pliku projektu (najpewniejsze, nie zmienia się nigdy),
+//   - nazwie folderu (current/zebulon -> "zebulon"),
+//   - aktualnym tytule (# Zebulon),
+//   - aliases: [stare nazwy, stare foldery] w nagłówku pliku projektu.
+// Porównanie ignoruje wielkość liter, polskie znaki, spacje, myślniki i podkreślniki,
+// więc "CZŁAP CZŁAP", "Czlap-Czlap" i "czlap_czlap" to to samo.
+// Na stronie zawsze pokazujemy AKTUALNY tytuł projektu i link do jego strony.
+// Nieznany projekt: zwykły tekst bez linku (i ostrzeżenie w konsoli w trybie dev).
+// ---------------------------------------------------------------------------
+
+export const projectKey = (s) =>
+  String(s ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[łŁ]/g, "l")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+// "current/stary-folder" albo "/blog/projects/finished/stary-folder" -> "stary-folder"
+const lastSegment = (s) => String(s).split("/").filter(Boolean).pop() || "";
+
+export const PROJECT_INDEX_KEY = "kn-project-index";
+
+async function fetchProjectIndex() {
+  const [current, finished] = await Promise.all([
+    fetchProjects("current"),
+    fetchProjects("finished"),
+  ]);
+  return [...current, ...finished].map((p) => ({
+    id: p.id,
+    title: p.title,
+    path: p.path,
+    folder: p.folder,
+    names: [p.name, p.title, ...p.aliases.map(lastSegment), ...p.aliases],
+  }));
+}
+
+// Ładuje listę projektów (raz na stronę, wspólna dla wszystkich komponentów).
+export function useProjectIndex() {
+  const { data } = useAsyncData(PROJECT_INDEX_KEY, fetchProjectIndex);
+  return { resolveProject: makeProjectResolver(data) };
+}
+
+const warned = new Set();
+
+// listRef: ref z listą z fetchProjectIndex (albo null, gdy jeszcze nie ma)
+export function makeProjectResolver(listRef) {
+  const byKey = computed(() => {
+    const map = new Map();
+    const list = listRef.value || [];
+    // najpierw identyfikatory, potem foldery, tytuły i aliasy: id zawsze wygrywa
+    for (const p of list) {
+      const k = projectKey(p.id);
+      if (import.meta.dev && map.has(k))
+        console.warn(
+          `[projekty] Dwa projekty mają ten sam id "${p.id}":`,
+          map.get(k).path,
+          p.path,
+        );
+      if (!map.has(k)) map.set(k, p);
+    }
+    for (const p of list)
+      for (const n of p.names) {
+        const k = projectKey(n);
+        if (k && !map.has(k)) map.set(k, p);
+      }
+    return map;
+  });
+
+  // zwraca { label, to }; to = null, gdy projektu nie znaleziono
+  return (ref) => {
+    const raw = String(ref ?? "").trim();
+    const p = byKey.value.get(projectKey(raw));
+    if (p) return { key: p.id, label: p.title, to: p.path };
+    if (import.meta.dev && raw && listRef.value && !warned.has(raw)) {
+      warned.add(raw);
+      console.warn(
+        `[projekty] Nie znam projektu "${raw}" (z _people.yml). Pokazuję go jako zwykły tekst. Dodaj go do "aliases" w nagłówku pliku projektu albo popraw wpis.`,
+      );
+    }
+    return { key: raw, label: raw, to: null };
+  };
 }

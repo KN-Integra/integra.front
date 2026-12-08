@@ -3,9 +3,51 @@
   Otwierają je BoardMember i MemberList przez useMemberModal().
 -->
 <script setup>
-import { useMemberModal } from "~/composables/useMembers";
+// Celowo bez importów z composables/: okno działa nawet przy starszej wersji useMembers.js.
+// Ten sam stan co useMemberModal() w useMembers.js (klucz 'kn-member-modal').
+const p = useState("kn-member-modal", () => null);
+const close = () => {
+  p.value = null;
+};
 
-const { current: p, close } = useMemberModal();
+// Projekty osoby. Listę projektów wczytuje lista członków (MemberGroup, klucz 'kn-project-index'),
+// tu tylko ją czytamy. Gdy jej nie ma, projekty pokażą się jako zwykły tekst bez linku.
+// Dopasowanie jak w useProjects.js: id, folder, tytuł, aliases; bez wielkości liter i polskich znaków.
+const projectKey = (s) =>
+  String(s ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[łŁ]/g, "l")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+const { data: projectIndex } = useNuxtData("kn-project-index");
+const projectByKey = computed(() => {
+  const map = new Map();
+  const list = projectIndex.value || [];
+  for (const x of list)
+    if (!map.has(projectKey(x.id))) map.set(projectKey(x.id), x);
+  for (const x of list)
+    for (const n of x.names || []) {
+      const k = projectKey(n);
+      if (k && !map.has(k)) map.set(k, x);
+    }
+  return map;
+});
+const projects = computed(() => {
+  const raw = p.value?.projects;
+  const list = (Array.isArray(raw) ? raw : String(raw || "").split(","))
+    .map((x) => String(x).trim())
+    .filter(Boolean);
+  const seen = new Set();
+  return list
+    .map((r) => {
+      const x = projectByKey.value.get(projectKey(r));
+      return x
+        ? { key: x.id, label: x.title, to: x.path }
+        : { key: r, label: r, to: null };
+    })
+    .filter((x) => !seen.has(x.key) && seen.add(x.key));
+});
 
 const initials = computed(() =>
   (p.value?.name || "")
@@ -98,9 +140,21 @@ watch(() => route.path, close);
           <p v-if="p.role" class="mm__role">{{ p.role }}</p>
           <p v-if="p.bio" class="mm__bio">{{ p.bio }}</p>
 
-          <ul v-if="p.projects?.length" class="mm__projects">
-            <li v-for="pr in p.projects" :key="pr">{{ pr }}</li>
-          </ul>
+          <template v-if="projects.length">
+            <p class="mm__label">Projekty</p>
+            <ul class="mm__projects">
+              <li v-for="pr in projects" :key="pr.key">
+                <NuxtLink
+                  v-if="pr.to"
+                  :to="pr.to"
+                  class="mm__proj mm__proj--link"
+                  @click="close"
+                  >{{ pr.label }} <span aria-hidden="true">→</span></NuxtLink
+                >
+                <span v-else class="mm__proj">{{ pr.label }}</span>
+              </li>
+            </ul>
+          </template>
 
           <div v-if="links.length" class="mm__links">
             <a
@@ -241,12 +295,45 @@ watch(() => route.path, close);
   padding: 0;
   list-style: none;
 }
+.mm__label {
+  margin: 0 0 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
 .mm__projects li {
+  margin: 0;
+  padding: 0;
+}
+.mm__projects li::before {
+  content: none !important;
+}
+.mm__proj {
+  display: inline-block;
   padding: 0.2rem 0.7rem;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
   font-size: 0.8rem;
   font-weight: 600;
+}
+.mm__proj--link {
+  color: inherit !important;
+  text-decoration: none !important;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s ease;
+}
+.mm__proj--link:hover,
+.mm__proj--link:focus-visible {
+  background: #f5b301;
+  border-color: #f5b301;
+  color: #111827 !important;
+  transform: translateY(-1px);
+  outline: none;
 }
 .mm__links {
   display: flex;
