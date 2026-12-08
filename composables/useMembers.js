@@ -85,15 +85,48 @@ export function mergeDuplicates(list) {
 //   zarzad     – ma wpisane "board" (funkcję w zarządzie)
 //   czlonkowie – type: czlonek
 //   honorowi   – type: honorowy
+// Pole type czytamy wyrozumiale: "członek", "Czlonek", "członkini", "honorowa" itd. też działają.
+const plain = (s) =>
+  norm(s)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ł/g, "l");
+export function typeOf(p) {
+  const t = plain(p?.type);
+  if (t.startsWith("czlon")) return "czlonek";
+  if (t.startsWith("honor")) return "honorowy";
+  return "";
+}
+
 export function inGroup(p, group) {
   if (group === "zarzad") return !!p.board;
-  if (group === "czlonkowie") return p.type === "czlonek";
-  if (group === "honorowi") return p.type === "honorowy";
+  if (group === "czlonkowie") return typeOf(p) === "czlonek";
+  if (group === "honorowi") return typeOf(p) === "honorowy";
   return false;
 }
 
+// Ten sam klucz i ta sama funkcja wszędzie: lista członków i liczniki
+// korzystają z jednych danych, więc nie mogą pokazać różnych liczb.
+export const PEOPLE_KEY = "kn-people";
+export function usePeopleData() {
+  return useAsyncData(PEOPLE_KEY, async () => {
+    const list = await loadPeople();
+    if (import.meta.dev) {
+      const lost = list
+        .filter((p) => !p.board && !typeOf(p))
+        .map((p) => p.name);
+      if (lost.length)
+        console.warn(
+          '[members] Te osoby nie mają poprawnego "type" (czlonek / honorowy), więc nie ma ich na listach ani w licznikach:',
+          lost,
+        );
+    }
+    return list;
+  });
+}
+
 export function usePeople() {
-  const { data } = useAsyncData("kn-people", loadPeople);
+  const { data } = usePeopleData();
 
   const byName = computed(() => {
     const map = new Map();

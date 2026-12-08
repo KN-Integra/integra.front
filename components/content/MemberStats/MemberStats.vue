@@ -25,7 +25,7 @@ import {
   onBeforeUnmount,
   resolveComponent,
 } from "vue";
-import { loadPeople, inGroup } from "~/composables/useMembers";
+import { usePeopleData, inGroup } from "~/composables/useMembers";
 
 const props = defineProps({
   // które liczniki pokazać, po przecinku: members, honorary, board, current, finished, projects
@@ -67,14 +67,28 @@ async function countProjects(folder) {
   return new Set(names.filter(Boolean)).size;
 }
 
-const { data, error } = await useAsyncData("kn-stats-people", async () => {
-  // członków liczymy z content/blog/_people.yml — tego samego pliku, z którego jest strona członków
-  const [people, current, finished] = await Promise.all([
-    loadPeople(),
-    countProjects("current"),
-    countProjects("finished"),
-  ]);
-  const n = (g) => people.filter((p) => inGroup(p, g)).length;
+// Członkowie: dokładnie te same dane co lista na /blog/members (content/blog/_people.yml).
+// Projekty: osobne zapytanie. Liczby wyliczają się na bieżąco z danych, nic nie jest wpisane na sztywno.
+const [
+  { data: people, error: peopleError },
+  { data: projectCounts, error: projectsError },
+] = await Promise.all([
+  usePeopleData(),
+  useAsyncData("kn-stats-projects", async () => {
+    const [current, finished] = await Promise.all([
+      countProjects("current"),
+      countProjects("finished"),
+    ]);
+    return { current, finished };
+  }),
+]);
+const error = computed(() => peopleError.value || projectsError.value);
+
+const data = computed(() => {
+  const list = people.value || [];
+  const n = (g) => list.filter((p) => inGroup(p, g)).length;
+  const current = projectCounts.value?.current ?? 0;
+  const finished = projectCounts.value?.finished ?? 0;
   return {
     members: n("czlonkowie"),
     honorary: n("honorowi"),
