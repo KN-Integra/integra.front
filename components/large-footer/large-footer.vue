@@ -12,13 +12,7 @@ interface Sponsor {
 }
 
 // żeby dodać sponsora, dopisz go tutaj
-const sponsors: Sponsor[] = [
-  {
-    name: "Nordic Semiconductor",
-    href: "https://www.nordicsemi.com/",
-    logo: "https://www.nordicsemi.com/-/media/Images/Logos/LogoTransparentRGBHorizontal.svg",
-  },
-];
+const sponsors: Sponsor[] = [];
 </script>
 
 <template>
